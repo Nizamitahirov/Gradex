@@ -179,11 +179,15 @@ export default function JobDetailPage() {
       </div>
 
       {job.description && <p className="max-w-2xl text-sm text-muted-foreground">{job.description}</p>}
-      {reportsTo && (
+      {reportsTo ? (
         <p className="text-sm text-muted-foreground">
           Reports to <Link href={`/jobs/${reportsTo.id}`} className="font-medium text-primary hover:underline">{reportsTo.title}</Link>
         </p>
-      )}
+      ) : job.reportsToName ? (
+        <p className="text-sm text-muted-foreground">
+          Reports to <span className="font-medium text-foreground">{job.reportsToName}</span>
+        </p>
+      ) : null}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">

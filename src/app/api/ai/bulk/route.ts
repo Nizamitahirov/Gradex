@@ -22,8 +22,9 @@ export async function POST(req: NextRequest) {
     const orgRef = await getActiveOrgRef(req);
     const orgSnap = orgRef ? await orgRef.get() : null;
     const scoping = orgSnap?.data()?.scoping;
-    const companyGrade = scoping?.result?.companyGrade ?? 21;
-    const scopedRange = { lo: scoping?.result?.bottomGrade ?? 1, hi: scoping?.result?.topGrade ?? companyGrade };
+    const override = orgSnap?.data()?.companyGradeOverride as number | null | undefined;
+    const companyGrade = override ?? scoping?.result?.companyGrade ?? 21;
+    const scopedRange = { lo: scoping?.result?.bottomGrade ?? 1, hi: override ?? scoping?.result?.topGrade ?? companyGrade };
 
     const proposals = [];
     for (const f of files) {

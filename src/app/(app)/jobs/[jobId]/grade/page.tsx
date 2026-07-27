@@ -107,9 +107,11 @@ export default function GradeWizardPage() {
     if (hydrated) localStorage.setItem(draftKey, JSON.stringify(d));
   }, [d, draftKey, hydrated]);
 
-  const companyGrade = org?.scoping?.completed ? org.scoping.result.companyGrade : 25;
+  // A manual Company Grade override (per company/vertical) wins over scoping.
+  const cgOverride = org?.companyGradeOverride ?? null;
+  const companyGrade = cgOverride ?? (org?.scoping?.completed ? org.scoping.result.companyGrade : 25);
   const scopedLo = org?.scoping?.completed ? org.scoping.result.bottomGrade : 1;
-  const scopedHi = org?.scoping?.completed ? org.scoping.result.topGrade : 25;
+  const scopedHi = cgOverride ?? (org?.scoping?.completed ? org.scoping.result.topGrade : 25);
   const scoped = React.useMemo(() => ({ lo: scopedLo, hi: scopedHi }), [scopedLo, scopedHi]);
 
   const suggestion = React.useMemo(() => suggestBand(d.answers), [d.answers]);
