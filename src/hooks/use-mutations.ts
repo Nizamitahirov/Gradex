@@ -31,6 +31,12 @@ export function useDeleteFamily() {
   return useInvalidating((id: string) => post(`/api/families/${id}`, undefined, "DELETE"));
 }
 
+export function useSetCompanyGrade() {
+  return useInvalidating((companyGradeOverride: number | null) =>
+    post("/api/companies", { companyGradeOverride }, "PATCH"),
+  );
+}
+
 export function useCreateJob() {
   return useInvalidating(
     (data: {
@@ -44,6 +50,7 @@ export function useCreateJob() {
       careerPath?: string;
       band?: string;
       reportsToJobId?: string | null;
+      reportsToName?: string | null;
     }) => post("/api/jobs", data),
   );
 }

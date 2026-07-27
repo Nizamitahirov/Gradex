@@ -35,6 +35,7 @@ export async function POST(req: NextRequest) {
       jobPurpose: String(body.jobPurpose ?? ""),
       jd: String(body.jd ?? ""),
       reportsToJobId: body.reportsToJobId ?? null,
+      reportsToName: body.reportsToName ? String(body.reportsToName).slice(0, 160) : null,
       currentGrade: null,
       currentEvaluationId: null,
       confidence: null,

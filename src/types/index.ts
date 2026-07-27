@@ -56,6 +56,12 @@ export const orgSchema = z.object({
     })
     .nullable()
     .optional(),
+  /**
+   * Manual Company Grade for this company/vertical (16–25). When set it overrides
+   * the scoping-derived Company Grade — used when different verticals (e.g.
+   * Payment=18, FinTech=18, BirMarket=17) grade against their own ceiling.
+   */
+  companyGradeOverride: z.number().int().min(16).max(25).nullable().optional(),
 });
 export type Org = z.infer<typeof orgSchema>;
 
@@ -113,6 +119,8 @@ export const jobSchema = z.object({
   jd: z.string().optional(),
   source: z.string().optional(),
   reportsToJobId: z.string().nullable().optional(),
+  /** Free-text manager name when the manager isn't (yet) a job in the system. */
+  reportsToName: z.string().nullable().optional(),
   currentGrade: z.number().int().min(1).max(25).nullable(),
   currentEvaluationId: z.string().nullable(),
   confidence: confidenceSchema.nullable(),

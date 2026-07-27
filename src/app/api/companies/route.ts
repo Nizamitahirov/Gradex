@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebase/admin";
-import { getActor, getUserAccess, accessibleOrgIds } from "@/lib/server/org";
+import { getActor, getUserAccess, accessibleOrgIds, getActiveOrgRef, actorCan, logActivity } from "@/lib/server/org";
 
 /** List the companies the current user can access. */
 export async function GET(req: NextRequest) {
@@ -17,6 +17,35 @@ export async function GET(req: NextRequest) {
       .filter((d) => d.exists)
       .map((d) => ({ id: d.id, name: (d.data()?.name as string) ?? "Company", industry: d.data()?.industry ?? "", currency: d.data()?.currency ?? "USD" }));
     return NextResponse.json({ success: true, companies });
+  } catch (err) {
+    return NextResponse.json({ success: false, error: err instanceof Error ? err.message : "Error" }, { status: 500 });
+  }
+}
+
+/** Update the active company's settings (currently the Company Grade override). */
+export async function PATCH(req: NextRequest) {
+  const actor = getActor(req);
+  if (!actor) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+  if (!(await actorCan(req, "scoping", "edit")))
+    return NextResponse.json({ success: false, error: "You don't have permission to change grading settings." }, { status: 403 });
+  try {
+    const orgRef = await getActiveOrgRef(req);
+    if (!orgRef) return NextResponse.json({ success: false, error: "No organization" }, { status: 404 });
+    const body = await req.json();
+    const raw = body.companyGradeOverride;
+    let override: number | null = null;
+    if (raw !== null && raw !== undefined && raw !== "") {
+      const n = Math.round(Number(raw));
+      if (!Number.isFinite(n) || n < 16 || n > 25)
+        return NextResponse.json({ success: false, error: "Company Grade must be between 16 and 25." }, { status: 400 });
+      override = n;
+    }
+    await orgRef.update({ companyGradeOverride: override, updatedAt: Date.now() });
+    await logActivity(orgRef, actor, {
+      type: "scoping_completed",
+      summary: override ? `Set Company Grade override to ${override}` : "Cleared Company Grade override",
+    });
+    return NextResponse.json({ success: true, companyGradeOverride: override });
   } catch (err) {
     return NextResponse.json({ success: false, error: err instanceof Error ? err.message : "Error" }, { status: 500 });
   }

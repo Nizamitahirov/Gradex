@@ -27,7 +27,7 @@ export default function NewJobPage() {
   const [unit, setUnit] = React.useState("");
   const [code, setCode] = React.useState("");
   const [description, setDescription] = React.useState("");
-  const [reportsTo, setReportsTo] = React.useState("none");
+  const [reportsTo, setReportsTo] = React.useState("");
 
   React.useEffect(() => {
     if (data && !familyId && data.families[0]) setFamilyId(data.families[0].id);
@@ -67,6 +67,9 @@ export default function NewJobPage() {
       return;
     }
     try {
+      // Reports-to can be an existing job (linked) or a free-typed manager name.
+      const trimmedReports = reportsTo.trim();
+      const matchedJob = data.jobs.find((j) => j.title.trim().toLowerCase() === trimmedReports.toLowerCase());
       const res = (await createJob.mutateAsync({
         title: title.trim(),
         familyId,
@@ -77,7 +80,8 @@ export default function NewJobPage() {
         description: description.trim(),
         careerPath: "IC",
         band: "3IC",
-        reportsToJobId: reportsTo === "none" ? null : reportsTo,
+        reportsToJobId: matchedJob ? matchedJob.id : null,
+        reportsToName: !matchedJob && trimmedReports ? trimmedReports : null,
       })) as { id: string };
       toast.success("Job created — let's grade it.");
       router.push(`/jobs/${res.id}/grade`);
@@ -136,16 +140,23 @@ export default function NewJobPage() {
               <Textarea id="desc" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="A short summary of the role." />
             </div>
             <div className="space-y-2">
-              <Label>Reports to (optional)</Label>
-              <Select value={reportsTo} onValueChange={setReportsTo}>
-                <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">None</SelectItem>
-                  {data.jobs.map((j) => (
-                    <SelectItem key={j.id} value={j.id}>{j.title}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Label htmlFor="reportsTo">Reports to (optional)</Label>
+              <Input
+                id="reportsTo"
+                list="reports-to-options"
+                value={reportsTo}
+                onChange={(e) => setReportsTo(e.target.value)}
+                placeholder="Mövcud vəzifəni seçin və ya manager adını yazın"
+                autoComplete="off"
+              />
+              <datalist id="reports-to-options">
+                {data.jobs.map((j) => (
+                  <option key={j.id} value={j.title} />
+                ))}
+              </datalist>
+              <p className="text-[11px] text-muted-foreground">
+                Siyahıdan seçin, yaxud sistemdə hələ olmayan manager adını əl ilə yazın.
+              </p>
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="ghost" onClick={() => router.push("/jobs")}>Cancel</Button>
