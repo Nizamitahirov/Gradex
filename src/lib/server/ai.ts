@@ -6,23 +6,40 @@
 
 import "server-only";
 import Groq from "groq-sdk";
+import type { ChatCompletionCreateParamsNonStreaming } from "groq-sdk/resources/chat/completions";
 import { FACTORS } from "@/lib/grading/factors";
 import { BANDS } from "@/lib/grading/bands";
 
-// Default to a currently-supported Groq model. The previous default
-// (llama-3.3-70b-versatile) was decommissioned by Groq; openai/gpt-oss-120b is
-// the most capable chat model available and supports JSON mode. Override via GROQ_MODEL.
-const MODEL = process.env.GROQ_MODEL || "openai/gpt-oss-120b";
+// Groq retires models over time (llama-3.3-70b-versatile returned 404 for us), so the
+// default must stay on a supported one that offers JSON mode.
+const DEFAULT_MODEL = "openai/gpt-oss-120b";
+const MODEL = process.env.GROQ_MODEL?.trim() || DEFAULT_MODEL;
 
 function client(): Groq {
-  const apiKey = process.env.GROQ_API_KEY;
+  // Trim: a stray space/newline pasted into the env var makes the header invalid.
+  const apiKey = process.env.GROQ_API_KEY?.trim();
   if (!apiKey) throw new Error("GROQ_API_KEY is not configured.");
   return new Groq({ apiKey });
 }
 
+type ChatParams = Omit<ChatCompletionCreateParamsNonStreaming, "model">;
+
+/** Run a completion; if GROQ_MODEL names a retired model, fall back to the default. */
+async function complete(params: ChatParams) {
+  const groq = client();
+  try {
+    return await groq.chat.completions.create({ ...params, model: MODEL });
+  } catch (err) {
+    const retired =
+      err instanceof Groq.APIError && /model_not_found|model_decommissioned/.test(err.message);
+    if (!retired || MODEL === DEFAULT_MODEL) throw err;
+    console.warn(`GROQ_MODEL "${MODEL}" is unavailable; using ${DEFAULT_MODEL}.`);
+    return groq.chat.completions.create({ ...params, model: DEFAULT_MODEL });
+  }
+}
+
 async function chatText(system: string, user: string, temperature = 0.4): Promise<string> {
-  const res = await client().chat.completions.create({
-    model: MODEL,
+  const res = await complete({
     temperature,
     messages: [
       { role: "system", content: system },
@@ -33,8 +50,7 @@ async function chatText(system: string, user: string, temperature = 0.4): Promis
 }
 
 async function chatJSON<T>(system: string, user: string): Promise<T> {
-  const res = await client().chat.completions.create({
-    model: MODEL,
+  const res = await complete({
     temperature: 0.2,
     response_format: { type: "json_object" },
     messages: [
