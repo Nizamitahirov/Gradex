@@ -7,8 +7,9 @@
 import "server-only";
 import Groq from "groq-sdk";
 import type { ChatCompletionCreateParamsNonStreaming } from "groq-sdk/resources/chat/completions";
-import { FACTORS } from "@/lib/grading/factors";
-import { BANDS } from "@/lib/grading/bands";
+import { FACTORS, type FactorId } from "@/lib/grading/factors";
+import { factorLevels, validateSelections } from "@/lib/grading/band-factors";
+import { BANDS, BAND_KEYS, getBand, type BandKey, type CareerPath } from "@/lib/grading/bands";
 
 // Groq retires models over time (llama-3.3-70b-versatile returned 404 for us), so the
 // default must stay on a supported one that offers JSON mode.
@@ -64,10 +65,12 @@ async function chatJSON<T>(system: string, user: string): Promise<T> {
 
 // --- Shared GGS context for prompts ---
 
-function factorCatalog(): string {
+/** The seven factors with the levels defined for ONE band (levels differ per band). */
+function factorCatalog(band: BandKey): string {
   return FACTORS.map((f) => {
-    const levels = f.levels.map((l) => `      ${l.index} = ${l.label}: ${l.description}`).join("\n");
-    return `  ${f.id} ("${f.name}") — pick a level index 0..${f.levels.length - 1}:\n${levels}`;
+    const levels = factorLevels(band, f.id);
+    const lines = levels.map((l) => `      ${l.index} = ${l.label}: ${l.description}`).join("\n");
+    return `  ${f.id} ("${f.name}") — pick a level index 0..${levels.length - 1}:\n${lines}`;
   }).join("\n");
 }
 
@@ -109,22 +112,60 @@ export async function generateJD(ctx: JDContext): Promise<string> {
 }
 
 export interface AIGradeResult {
-  band: string;
-  careerPath: "IC" | "M";
-  factors: Record<string, number>;
+  band: BandKey;
+  careerPath: CareerPath;
+  factors: Partial<Record<FactorId, number>>;
   reasoning: string;
 }
 
+const GRADING_RULES =
+  "You are a job-leveling analyst applying the WTW Global Grading System (GGS). " +
+  "Grade the job, not the person; assume a fully competent incumbent. ";
+
+/**
+ * Two steps, because each band has its own factor levels: pick the band, then
+ * pick levels from that band's definitions only. Invalid answers are retried
+ * once and then rejected rather than producing a wrong grade.
+ */
 export async function gradeFromJD(jd: string, title?: string): Promise<AIGradeResult> {
-  const system =
-    "You are a job-leveling analyst applying the WTW Global Grading System (GGS). " +
-    "Given a job description, choose the GGS band and a level for EACH of the seven factors. " +
-    "Grade the job, not the person; assume a fully competent incumbent. " +
-    "Return STRICT JSON only with this shape: " +
-    '{ "band": <band key>, "careerPath": "IC"|"M", "factors": { <factorId>: <levelIndex>, ... for all 7 }, "reasoning": <2-3 sentences> }.\n\n' +
-    `Bands:\n${bandCatalog()}\n\nFactors (choose a level index for each):\n${factorCatalog()}`;
   const user = `${title ? `Job title: ${title}\n\n` : ""}Job description:\n"""\n${jd.slice(0, 12000)}\n"""`;
-  return chatJSON<AIGradeResult>(system, user);
+
+  const bandSystem =
+    GRADING_RULES +
+    "Choose the single GGS band that fits this job description. " +
+    'Return STRICT JSON only: { "band": <band key>, "reasoning": <1-2 sentences> }.\n\n' +
+    `Bands:\n${bandCatalog()}`;
+  const picked = await retryUntilValid(async () => {
+    const r = await chatJSON<{ band?: unknown; reasoning?: string }>(bandSystem, user);
+    const band = BAND_KEYS.find((k) => k === String(r.band));
+    return band ? { band, reasoning: r.reasoning ?? "" } : null;
+  }, "AI did not return a valid band. Please try again.");
+
+  const { band } = picked;
+  const careerPath = getBand(band).path;
+  // The CEO is anchored to the Company Grade; there are no levels to choose.
+  if (band === "ceo") return { band, careerPath, factors: {}, reasoning: picked.reasoning };
+
+  const factorSystem =
+    GRADING_RULES +
+    `This job is in band ${getBand(band).code} (${getBand(band).name}). ` +
+    "Choose the best-fitting level for EACH of the seven factors, using only the levels listed here. " +
+    "Level 0 is the lowest level within this band. " +
+    'Return STRICT JSON only: { "factors": { <factorId>: <integer level index>, ... for all 7 }, "reasoning": <2-3 sentences, no level numbers> }.\n\n' +
+    `Factors:\n${factorCatalog(band)}`;
+  const graded = await retryUntilValid(async () => {
+    const r = await chatJSON<{ factors?: Record<string, unknown>; reasoning?: string }>(factorSystem, user);
+    const { selections, invalid } = validateSelections(band, r.factors);
+    return invalid.length ? null : { factors: selections, reasoning: r.reasoning ?? "" };
+  }, "AI did not return a valid level for every factor. Please try again.");
+
+  return { band, careerPath, factors: graded.factors, reasoning: `${picked.reasoning} ${graded.reasoning}`.trim() };
+}
+
+async function retryUntilValid<T>(attempt: () => Promise<T | null>, message: string): Promise<T> {
+  const result = (await attempt()) ?? (await attempt());
+  if (!result) throw new Error(message);
+  return result;
 }
 
 export interface ExtractedJob {

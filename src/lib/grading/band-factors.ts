@@ -5,7 +5,7 @@
  * pages refer to the GGS 4.2 User Guide. Generated data — edit via the source.
  */
 
-import type { FactorId } from "./factors";
+import { FACTOR_IDS, type FactorId } from "./factors";
 import type { BandKey } from "./bands";
 
 export interface BandFactorLevel {
@@ -311,4 +311,39 @@ export const BAND_FACTOR_LEVELS: Partial<Record<BandKey, Record<FactorId, BandFa
 
 export function factorLevels(band: BandKey, factorId: FactorId): BandFactorLevel[] {
   return BAND_FACTOR_LEVELS[band]?.[factorId] ?? [];
+}
+
+/**
+ * Check raw (e.g. AI-supplied) selections against the band's own levels.
+ * Anything missing or out of range is reported in `invalid`, never coerced:
+ * the engine skips unanswered factors, so a bad value would skew the grade.
+ */
+export function validateSelections(
+  band: BandKey,
+  raw: Record<string, unknown> | null | undefined,
+): { selections: Partial<Record<FactorId, number>>; invalid: FactorId[] } {
+  const selections: Partial<Record<FactorId, number>> = {};
+  const invalid: FactorId[] = [];
+  for (const id of FACTOR_IDS) {
+    const count = factorLevels(band, id).length;
+    if (count === 0) continue; // CEO: anchored to the Company Grade, no levels
+    const v = raw?.[id];
+    if (typeof v === "number" && Number.isInteger(v) && v >= 0 && v < count) selections[id] = v;
+    else invalid.push(id);
+  }
+  return { selections, invalid };
+}
+
+/** Clamp existing selections to a newly chosen band's levels. */
+export function clampSelections(
+  band: BandKey,
+  selections: Partial<Record<FactorId, number>>,
+): Partial<Record<FactorId, number>> {
+  const out: Partial<Record<FactorId, number>> = {};
+  for (const id of FACTOR_IDS) {
+    const max = factorLevels(band, id).length - 1;
+    const v = selections[id];
+    if (max >= 0 && v !== undefined) out[id] = Math.min(v, max);
+  }
+  return out;
 }
