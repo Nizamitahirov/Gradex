@@ -9,7 +9,10 @@ import Groq from "groq-sdk";
 import { FACTORS } from "@/lib/grading/factors";
 import { BANDS } from "@/lib/grading/bands";
 
-const MODEL = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
+// Default to a currently-supported Groq model. The previous default
+// (llama-3.3-70b-versatile) was decommissioned by Groq; openai/gpt-oss-120b is
+// the most capable chat model available and supports JSON mode. Override via GROQ_MODEL.
+const MODEL = process.env.GROQ_MODEL || "openai/gpt-oss-120b";
 
 function client(): Groq {
   const apiKey = process.env.GROQ_API_KEY;
