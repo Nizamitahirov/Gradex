@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { clampSelections, factorLevels, validateSelections } from "./band-factors";
 import { FACTOR_IDS } from "./factors";
+import { gradeJob } from "./engine";
 
 const all = (v: unknown) => Object.fromEntries(FACTOR_IDS.map((id) => [id, v]));
 
@@ -23,8 +24,15 @@ describe("validateSelections", () => {
     expect(validateSelections("3IC", all(1.5)).invalid).toEqual(FACTOR_IDS);
   });
 
-  it("needs no selections for the CEO band", () => {
-    expect(validateSelections("ceo", {})).toEqual({ selections: {}, invalid: [] });
+  it("checks the CEO band against the general ladder", () => {
+    expect(validateSelections("ceo", all(4)).invalid).toEqual([]);
+    expect(validateSelections("ceo", all(6)).invalid).toEqual(FACTOR_IDS);
+  });
+
+  it("never lets CEO factor levels change the grade", () => {
+    const grade = (v: number) =>
+      gradeJob({ selections: all(v), band: "ceo", careerPath: "M", scopedRange: { lo: 1, hi: 20 }, companyGrade: 20 }).finalGrade;
+    expect([grade(0), grade(4)]).toEqual([20, 20]);
   });
 });
 

@@ -8,7 +8,7 @@ import "server-only";
 import Groq from "groq-sdk";
 import type { ChatCompletionCreateParamsNonStreaming } from "groq-sdk/resources/chat/completions";
 import { FACTORS, type FactorId } from "@/lib/grading/factors";
-import { factorLevels, validateSelections } from "@/lib/grading/band-factors";
+import { descriptiveLevels, validateSelections } from "@/lib/grading/band-factors";
 import { BANDS, BAND_KEYS, getBand, type BandKey, type CareerPath } from "@/lib/grading/bands";
 
 // Groq retires models over time (llama-3.3-70b-versatile returned 404 for us), so the
@@ -65,10 +65,10 @@ async function chatJSON<T>(system: string, user: string): Promise<T> {
 
 // --- Shared GGS context for prompts ---
 
-/** The seven factors with the levels defined for ONE band (levels differ per band). */
+/** The seven factors with the levels that apply to ONE band (levels differ per band). */
 function factorCatalog(band: BandKey): string {
   return FACTORS.map((f) => {
-    const levels = factorLevels(band, f.id);
+    const levels = descriptiveLevels(band, f.id);
     const lines = levels.map((l) => `      ${l.index} = ${l.label}: ${l.description}`).join("\n");
     return `  ${f.id} ("${f.name}") — pick a level index 0..${levels.length - 1}:\n${lines}`;
   }).join("\n");
@@ -143,9 +143,6 @@ export async function gradeFromJD(jd: string, title?: string): Promise<AIGradeRe
 
   const { band } = picked;
   const careerPath = getBand(band).path;
-  // The CEO is anchored to the Company Grade; there are no levels to choose.
-  if (band === "ceo") return { band, careerPath, factors: {}, reasoning: picked.reasoning };
-
   const factorSystem =
     GRADING_RULES +
     `This job is in band ${getBand(band).code} (${getBand(band).name}). ` +
@@ -156,7 +153,8 @@ export async function gradeFromJD(jd: string, title?: string): Promise<AIGradeRe
   const graded = await retryUntilValid(async () => {
     const r = await chatJSON<{ factors?: Record<string, unknown>; reasoning?: string }>(factorSystem, user);
     const { selections, invalid } = validateSelections(band, r.factors);
-    return invalid.length ? null : { factors: selections, reasoning: r.reasoning ?? "" };
+    // CEO levels are informational (the grade is the Company Grade), so gaps are fine.
+    return invalid.length && band !== "ceo" ? null : { factors: selections, reasoning: r.reasoning ?? "" };
   }, "AI did not return a valid level for every factor. Please try again.");
 
   return { band, careerPath, factors: graded.factors, reasoning: `${picked.reasoning} ${graded.reasoning}`.trim() };

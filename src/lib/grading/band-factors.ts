@@ -5,7 +5,7 @@
  * pages refer to the GGS 4.2 User Guide. Generated data — edit via the source.
  */
 
-import { FACTOR_IDS, type FactorId } from "./factors";
+import { FACTOR_IDS, FACTOR_MAP, type FactorId } from "./factors";
 import type { BandKey } from "./bands";
 
 export interface BandFactorLevel {
@@ -314,6 +314,18 @@ export function factorLevels(band: BandKey, factorId: FactorId): BandFactorLevel
 }
 
 /**
+ * Levels to offer when describing a job. The guide defines none for the CEO, so
+ * the general ladder is used there; it is informational only, because the
+ * engine always sets the CEO grade to the Company Grade.
+ */
+export function descriptiveLevels(
+  band: BandKey,
+  factorId: FactorId,
+): { index: number; label: string; description: string }[] {
+  return band === "ceo" ? FACTOR_MAP[factorId].levels : factorLevels(band, factorId);
+}
+
+/**
  * Check raw (e.g. AI-supplied) selections against the band's own levels.
  * Anything missing or out of range is reported in `invalid`, never coerced:
  * the engine skips unanswered factors, so a bad value would skew the grade.
@@ -325,8 +337,7 @@ export function validateSelections(
   const selections: Partial<Record<FactorId, number>> = {};
   const invalid: FactorId[] = [];
   for (const id of FACTOR_IDS) {
-    const count = factorLevels(band, id).length;
-    if (count === 0) continue; // CEO: anchored to the Company Grade, no levels
+    const count = descriptiveLevels(band, id).length;
     const v = raw?.[id];
     if (typeof v === "number" && Number.isInteger(v) && v >= 0 && v < count) selections[id] = v;
     else invalid.push(id);
