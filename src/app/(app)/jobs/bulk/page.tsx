@@ -275,7 +275,7 @@ export default function BulkGradingPage() {
                       </div>
                       <Input value={r.family} onChange={(e) => update(i, { family: e.target.value })} className="h-8 w-36" placeholder="Department" />
                       <Select value={r.band} onValueChange={(v) => update(i, { band: v as BandKey, factors: clampSelections(v as BandKey, r.factors) as Record<string, number> })}>
-                        <SelectTrigger className="h-8 w-44"><SelectValue /></SelectTrigger>
+                        <SelectTrigger className="h-8 w-64"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           {BANDS.map((b) => (
                             <SelectItem key={b.key} value={b.key}>{b.code} · {b.name}</SelectItem>
@@ -285,14 +285,21 @@ export default function BulkGradingPage() {
                       <Button variant="ghost" size="sm" onClick={() => setViewer({ title: r.title, jd: r.jd })}>
                         <Eye className="size-4" /> JD
                       </Button>
-                      <Button variant="ghost" size="sm" onClick={() => setExpanded(expanded === i ? null : i)}>
-                        Factors
+                      <Button variant="ghost" size="sm" disabled={r.band === "ceo"} onClick={() => setExpanded(expanded === i ? null : i)}>
+                        Factors{r.band !== "ceo" && ` ${FACTORS.filter((f) => r.factors[f.id] !== undefined).length}/${FACTORS.length}`}
                       </Button>
                     </div>
 
                     {r.reasoning && <p className="text-xs text-muted-foreground">{r.reasoning}</p>}
 
-                    {expanded === i && (
+                    {r.band === "ceo" && (
+                      <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                        Nothing to fill in here: GGS defines no factor levels for the CEO. The grade always equals the
+                        Company Grade ({ctx.companyGrade}). If this job is not the single top job, choose another band.
+                      </p>
+                    )}
+
+                    {expanded === i && r.band !== "ceo" && (
                       <div className="space-y-2 rounded-lg border border-border p-3">
                         <div className="grid gap-2 sm:grid-cols-2">
                           {FACTORS.map((f) => (
