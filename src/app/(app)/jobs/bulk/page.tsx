@@ -21,6 +21,7 @@ import {
   type BandKey,
   type FactorSelections,
 } from "@/lib/grading";
+import { clampSelections, factorLevels } from "@/lib/grading/band-factors";
 
 interface Row {
   filename: string;
@@ -113,7 +114,7 @@ export default function BulkGradingPage() {
 
   const rewriteJd = async (i: number) => {
     const r = rows[i];
-    const summary = FACTORS.map((f) => `${f.name}: ${f.levels[r.factors[f.id] ?? 0]?.label ?? "?"}`).join("; ");
+    const summary = FACTORS.map((f) => `${f.name}: ${factorLevels(r.band, f.id)[r.factors[f.id]]?.label ?? "?"}`).join("; ");
     update(i, { jd: r.jd + "" }); // no-op to keep ref
     toast.message("Rewriting JD with AI…");
     try {
@@ -132,6 +133,11 @@ export default function BulkGradingPage() {
   };
 
   const saveAll = async () => {
+    const incomplete = rows.find((r) => !r.error && !computeRow(r).complete);
+    if (incomplete) {
+      toast.error(`${incomplete.title}: choose a level for all seven factors before saving.`);
+      return;
+    }
     setBusy(true);
     try {
       const payload = rows
@@ -268,7 +274,7 @@ export default function BulkGradingPage() {
                         <Input value={r.title} onChange={(e) => update(i, { title: e.target.value })} className="h-8 font-medium" />
                       </div>
                       <Input value={r.family} onChange={(e) => update(i, { family: e.target.value })} className="h-8 w-36" placeholder="Department" />
-                      <Select value={r.band} onValueChange={(v) => update(i, { band: v as BandKey })}>
+                      <Select value={r.band} onValueChange={(v) => update(i, { band: v as BandKey, factors: clampSelections(v as BandKey, r.factors) as Record<string, number> })}>
                         <SelectTrigger className="h-8 w-44"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           {BANDS.map((b) => (
@@ -293,12 +299,12 @@ export default function BulkGradingPage() {
                             <div key={f.id} className="flex items-center gap-2">
                               <span className="w-40 shrink-0 truncate text-xs text-muted-foreground">{f.name}</span>
                               <Select
-                                value={String(r.factors[f.id] ?? 0)}
+                                value={r.factors[f.id] === undefined ? "" : String(r.factors[f.id])}
                                 onValueChange={(v) => update(i, { factors: { ...r.factors, [f.id]: Number(v) } })}
                               >
-                                <SelectTrigger className="h-8 flex-1"><SelectValue /></SelectTrigger>
+                                <SelectTrigger className="h-8 flex-1"><SelectValue placeholder="—" /></SelectTrigger>
                                 <SelectContent>
-                                  {f.levels.map((lv) => (
+                                  {factorLevels(r.band, f.id).map((lv) => (
                                     <SelectItem key={lv.index} value={String(lv.index)}>L{lv.index + 1} · {lv.label}</SelectItem>
                                   ))}
                                 </SelectContent>

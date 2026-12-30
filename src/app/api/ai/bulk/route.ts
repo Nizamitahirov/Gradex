@@ -5,9 +5,7 @@ export const maxDuration = 300;
 import { NextRequest, NextResponse } from "next/server";
 import { getActor, getActiveOrgRef, actorCan } from "@/lib/server/org";
 import { extractJob, gradeFromJD } from "@/lib/server/ai";
-import { gradeJob, type FactorSelections } from "@/lib/grading/engine";
-import { FACTOR_IDS } from "@/lib/grading/factors";
-import { BAND_KEYS, type BandKey } from "@/lib/grading/bands";
+import { gradeJob } from "@/lib/grading/engine";
 
 /** AI-extract + grade a batch of uploaded JD documents (already parsed to text). */
 export async function POST(req: NextRequest) {
@@ -31,13 +29,7 @@ export async function POST(req: NextRequest) {
       if (!f.text?.trim()) continue;
       try {
         const [meta, ai] = await Promise.all([extractJob(f.text), gradeFromJD(f.text, f.filename)]);
-        const band: BandKey = (BAND_KEYS as string[]).includes(ai.band) ? (ai.band as BandKey) : "3IC";
-        const careerPath = ai.careerPath === "M" ? "M" : "IC";
-        const selections: FactorSelections = {};
-        for (const id of FACTOR_IDS) {
-          const v = ai.factors?.[id];
-          if (typeof v === "number") selections[id] = v;
-        }
+        const { band, careerPath, factors: selections } = ai;
         const result = gradeJob({ selections, band, careerPath, scopedRange, companyGrade });
         proposals.push({
           filename: f.filename,

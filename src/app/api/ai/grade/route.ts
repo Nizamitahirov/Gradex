@@ -5,9 +5,7 @@ export const maxDuration = 60;
 import { NextRequest, NextResponse } from "next/server";
 import { getActor, getActiveOrgRef, actorCan } from "@/lib/server/org";
 import { gradeFromJD } from "@/lib/server/ai";
-import { gradeJob, type FactorSelections } from "@/lib/grading/engine";
-import { FACTOR_IDS } from "@/lib/grading/factors";
-import { BAND_KEYS, type BandKey } from "@/lib/grading/bands";
+import { gradeJob } from "@/lib/grading/engine";
 
 /** AI fills the GGS questionnaire from a JD; the engine computes the grade. */
 export async function POST(req: NextRequest) {
@@ -31,14 +29,7 @@ export async function POST(req: NextRequest) {
 
     const ai = await gradeFromJD(jd, body.title);
 
-    // Sanitize AI output against the real catalog.
-    const band: BandKey = (BAND_KEYS as string[]).includes(ai.band) ? (ai.band as BandKey) : "3IC";
-    const careerPath = ai.careerPath === "M" ? "M" : "IC";
-    const selections: FactorSelections = {};
-    for (const id of FACTOR_IDS) {
-      const v = ai.factors?.[id];
-      if (typeof v === "number") selections[id] = v;
-    }
+    const { band, careerPath, factors: selections } = ai;
 
     const result = gradeJob({ selections, band, careerPath, scopedRange, companyGrade });
 
