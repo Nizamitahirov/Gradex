@@ -67,7 +67,7 @@ On top of the engine:
 | Data fetching (client) | **@tanstack/react-query 5** |
 | Light global state | **zustand 5** (used for the optional demo store) |
 | Forms & validation | **react-hook-form 7** + **@hookform/resolvers** + **zod 4** (Zod schemas are the single source of types) |
-| AI | **groq-sdk** (default model `llama-3.3-70b-versatile`, overridable via `GROQ_MODEL`) |
+| AI | **groq-sdk** (default model `openai/gpt-oss-120b`, overridable via `GROQ_MODEL`) |
 | Excel I/O | **exceljs** |
 | Document parsing | **unpdf**, **pdfjs-dist**, **mammoth** (DOCX) |
 | PDF export (client) | **html2pdf.js** |
@@ -485,7 +485,7 @@ The AI **fills the GGS questionnaire**; the deterministic engine (§11) still co
 - `rewriteJD(currentJD, changeSummary)`, `analyzeJD(jd, title?)` (best‑practice gap analysis with a completeness score), `translateJD(jd, "az"|"en")` (preserves Markdown).
 - `compareStructures(a, b)` — Total Rewards comparison of two pay scales.
 - `explainData({title, kind:"chart"|"table", data, language:"en"|"az"})` and `payInsights(summary)` — analytics narratives.
-- Config: `GROQ_API_KEY` (required to enable AI), `GROQ_MODEL` (default `llama-3.3-70b-versatile`). `chatText` (temp 0.3–0.5) and `chatJSON` (temp 0.2, `response_format: json_object`). Inputs sliced to ~6–12k chars.
+- Config: `GROQ_API_KEY` (required to enable AI), `GROQ_MODEL` (default `openai/gpt-oss-120b`; keep it current — Groq decommissions older models). `chatText` (temp 0.3–0.5) and `chatJSON` (temp 0.2, `response_format: json_object`). Inputs sliced to ~6–12k chars.
 
 ---
 
