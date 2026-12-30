@@ -21,7 +21,7 @@ import {
   type BandKey,
   type FactorSelections,
 } from "@/lib/grading";
-import { clampSelections, factorLevels } from "@/lib/grading/band-factors";
+import { clampSelections, descriptiveLevels } from "@/lib/grading/band-factors";
 
 interface Row {
   filename: string;
@@ -112,9 +112,17 @@ export default function BulkGradingPage() {
   const update = (i: number, patch: Partial<Row>) =>
     setRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
 
+  const changeBand = (i: number, band: BandKey) => {
+    const r = rows[i];
+    if (band === r.band) return;
+    // The CEO uses a different ladder, so its level numbers don't carry over.
+    const crossesCeo = band === "ceo" || r.band === "ceo";
+    update(i, { band, factors: crossesCeo ? {} : (clampSelections(band, r.factors) as Record<string, number>) });
+  };
+
   const rewriteJd = async (i: number) => {
     const r = rows[i];
-    const summary = FACTORS.map((f) => `${f.name}: ${factorLevels(r.band, f.id)[r.factors[f.id]]?.label ?? "?"}`).join("; ");
+    const summary = FACTORS.map((f) => `${f.name}: ${descriptiveLevels(r.band, f.id)[r.factors[f.id]]?.label ?? "?"}`).join("; ");
     update(i, { jd: r.jd + "" }); // no-op to keep ref
     toast.message("Rewriting JD with AI…");
     try {
@@ -274,7 +282,7 @@ export default function BulkGradingPage() {
                         <Input value={r.title} onChange={(e) => update(i, { title: e.target.value })} className="h-8 font-medium" />
                       </div>
                       <Input value={r.family} onChange={(e) => update(i, { family: e.target.value })} className="h-8 w-36" placeholder="Department" />
-                      <Select value={r.band} onValueChange={(v) => update(i, { band: v as BandKey, factors: clampSelections(v as BandKey, r.factors) as Record<string, number> })}>
+                      <Select value={r.band} onValueChange={(v) => changeBand(i, v as BandKey)}>
                         <SelectTrigger className="h-8 w-64"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           {BANDS.map((b) => (
@@ -285,8 +293,8 @@ export default function BulkGradingPage() {
                       <Button variant="ghost" size="sm" onClick={() => setViewer({ title: r.title, jd: r.jd })}>
                         <Eye className="size-4" /> JD
                       </Button>
-                      <Button variant="ghost" size="sm" disabled={r.band === "ceo"} onClick={() => setExpanded(expanded === i ? null : i)}>
-                        Factors{r.band !== "ceo" && ` ${FACTORS.filter((f) => r.factors[f.id] !== undefined).length}/${FACTORS.length}`}
+                      <Button variant="ghost" size="sm" onClick={() => setExpanded(expanded === i ? null : i)}>
+                        {`Factors ${FACTORS.filter((f) => r.factors[f.id] !== undefined).length}/${FACTORS.length}`}
                       </Button>
                     </div>
 
@@ -294,12 +302,12 @@ export default function BulkGradingPage() {
 
                     {r.band === "ceo" && (
                       <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-                        Nothing to fill in here: GGS defines no factor levels for the CEO. The grade always equals the
-                        Company Grade ({ctx.companyGrade}). If this job is not the single top job, choose another band.
+                        The CEO grade always equals the Company Grade ({ctx.companyGrade}). The factor levels describe the
+                        job but do not change its grade.
                       </p>
                     )}
 
-                    {expanded === i && r.band !== "ceo" && (
+                    {expanded === i && (
                       <div className="space-y-2 rounded-lg border border-border p-3">
                         <div className="grid gap-2 sm:grid-cols-2">
                           {FACTORS.map((f) => (
@@ -311,7 +319,7 @@ export default function BulkGradingPage() {
                               >
                                 <SelectTrigger className="h-8 flex-1"><SelectValue placeholder="—" /></SelectTrigger>
                                 <SelectContent>
-                                  {factorLevels(r.band, f.id).map((lv) => (
+                                  {descriptiveLevels(r.band, f.id).map((lv) => (
                                     <SelectItem key={lv.index} value={String(lv.index)}>L{lv.index + 1} · {lv.label}</SelectItem>
                                   ))}
                                 </SelectContent>
